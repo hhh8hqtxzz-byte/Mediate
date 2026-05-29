@@ -5,6 +5,8 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=/root/Mediate
+# Uncomment and set if Cloudflare blocks your IP (AWS/datacenter):
+# Environment="MEDIATEL_PROXY=http://user:pass@proxy.example.com:8080"
 ExecStart=/root/Mediate/venv/bin/python3 /root/Mediate/bot.py
 Restart=always
 RestartSec=10

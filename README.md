@@ -74,6 +74,34 @@ docker run -d --restart=always --name mediate mediate
 | `MEDIATEL_CONCURRENCY` | `20` | Parallel sessions for `/sall` and `/order_bulk` |
 | `MEDIATEL_REQ_DELAY` | `0.0` | Batch delay (seconds) — bump if rate-limited |
 | `TWOCAPTCHA_KEY` | hardcoded | 2Captcha API key for Cloudflare solving |
+| `MEDIATEL_PROXY` | (none) | HTTP/SOCKS proxy for ALL mediateluk traffic — **required on AWS/datacenter IPs** |
+
+### `MEDIATEL_PROXY` — when do I need it?
+
+Cloudflare aggressively challenges traffic from datacenter IPs (AWS, GCP, Azure, OVH, etc.). Even with a valid 2Captcha Turnstile token, Cloudflare may keep showing the challenge if the IP looks like a bot/datacenter.
+
+**Symptom**: `/login` reports "Still blocked by Cloudflare" after the captcha solve.
+
+**Fix**: Route all traffic through a residential or Cloudflare-friendly proxy:
+
+```bash
+# Example: HTTP proxy
+export MEDIATEL_PROXY="http://user:pass@proxy.example.com:8080"
+
+# Example: SOCKS5 proxy
+export MEDIATEL_PROXY="socks5://user:pass@proxy.example.com:1080"
+
+# Or in systemd service:
+Environment="MEDIATEL_PROXY=http://user:pass@host:port"
+```
+
+Proxy applies to **both** Playwright login flow and HTTP-only multi-session logins.
+
+**Where to get a working proxy**:
+- [Webshare](https://webshare.io), [SmartProxy](https://smartproxy.com), [Bright Data](https://brightdata.com), [Oxylabs](https://oxylabs.io) — residential proxies (recommended)
+- Cloudflare-friendly datacenter providers also work
+
+If you're running on a clean VPS with a non-datacenter IP (some Hetzner, OVH, Vultr instances), you may not need a proxy at all.
 
 ---
 
