@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+env/
+.env
+*.log
+.idea/
+.vscode/
+.DS_Store
+session_cache.json

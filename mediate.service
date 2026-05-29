@@ -1,0 +1,15 @@
+[Unit]
+Description=Mediate Telegram Bot
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/Mediate
+ExecStart=/root/Mediate/venv/bin/python3 /root/Mediate/bot.py
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
