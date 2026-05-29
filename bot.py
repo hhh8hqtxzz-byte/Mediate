@@ -54,6 +54,32 @@ PARALLEL_CONCURRENCY = int(os.environ.get("MEDIATEL_CONCURRENCY", "20"))  # para
 PARALLEL_POOL = ThreadPoolExecutor(max_workers=max(PARALLEL_CONCURRENCY * 2, 40))
 PARALLEL_DELAY = float(os.environ.get("MEDIATEL_REQ_DELAY", "0.0"))  # delay between batches (0 = no delay)
 
+# HTTP/SOCKS proxy for all outbound traffic to mediateluk.com (Cloudflare-friendly residential/CF-friendly IP).
+# Format: "http://user:pass@host:port" or "socks5://user:pass@host:port".
+# Required when running on AWS/datacenter IPs that Cloudflare blocks.
+MEDIATEL_PROXY = os.environ.get("MEDIATEL_PROXY", "").strip() or None
+
+
+def _parse_proxy_for_playwright(proxy_url: Optional[str]) -> Optional[dict]:
+    """Convert proxy URL to Playwright's proxy dict format."""
+    if not proxy_url:
+        return None
+    from urllib.parse import urlparse
+    p = urlparse(proxy_url)
+    proxy_dict = {"server": f"{p.scheme}://{p.hostname}:{p.port}"}
+    if p.username:
+        proxy_dict["username"] = p.username
+    if p.password:
+        proxy_dict["password"] = p.password
+    return proxy_dict
+
+
+def _proxies_for_requests(proxy_url: Optional[str]) -> Optional[dict]:
+    """Convert proxy URL to requests' proxies dict format."""
+    if not proxy_url:
+        return None
+    return {"http": proxy_url, "https": proxy_url}
+
 # ─── Session Manager ─────────────────────────────────────────────────────────
 
 def _build_requests_session(cookies: dict, user_agent: str = USER_AGENT) -> requests.Session:
@@ -66,6 +92,10 @@ def _build_requests_session(cookies: dict, user_agent: str = USER_AGENT) -> requ
     adapter = HTTPAdapter(pool_connections=20, pool_maxsize=40, max_retries=0)
     s.mount('https://', adapter)
     s.mount('http://', adapter)
+    proxies = _proxies_for_requests(MEDIATEL_PROXY)
+    if proxies:
+        s.proxies.update(proxies)
+        s.trust_env = False  # ignore HTTP_PROXY env to avoid double-proxy
     return s
 
 
@@ -82,6 +112,10 @@ def _http_login_one(cf_cookies: dict, username: str, password: str, user_agent: 
         adapter = HTTPAdapter(pool_connections=20, pool_maxsize=40, max_retries=0)
         s.mount('https://', adapter)
         s.mount('http://', adapter)
+        proxies = _proxies_for_requests(MEDIATEL_PROXY)
+        if proxies:
+            s.proxies.update(proxies)
+            s.trust_env = False
         for k, v in cf_cookies.items():
             if k.lower() != 'phpsessid':
                 s.cookies.set(k, v, domain='mediateluk.com')
@@ -235,11 +269,16 @@ async def cloudflare_bypass_and_login(username: str, password: str, status_cb=No
             await status_cb(msg)
     
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True, args=[
+        launch_kwargs = dict(headless=True, args=[
             '--no-sandbox',
             '--disable-blink-features=AutomationControlled',
             '--disable-features=IsolateOrigins,site-per-process',
         ])
+        pw_proxy = _parse_proxy_for_playwright(MEDIATEL_PROXY)
+        if pw_proxy:
+            launch_kwargs['proxy'] = pw_proxy
+            logger.info(f"Playwright using proxy: {pw_proxy['server']}")
+        browser = await pw.chromium.launch(**launch_kwargs)
         ctx = await browser.new_context(
             user_agent=USER_AGENT,
             viewport={'width': 1280, 'height': 720},
